@@ -1,0 +1,143 @@
+# Tests on every push and pull request. On main it also keeps the Rust build
+# caches warm: GitHub only lets a tag run read caches of the default branch, so
+# the release workflow restores what this workflow saved on main.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows, Apple Silicon, Intel Mac
+        os: [windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install frontend dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Type check
+        working-directory: app
+        run: npx tsc --noEmit -p .
+
+      - name: Projection onto the model
+        working-directory: app
+        run: node --experimental-strip-types tests/decal.mjs
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+  # Universal macOS app (Intel + Apple Silicon): builds the bundle, checks that
+  # it can start on macOS 10.13 and runs it. On main it also warms the cache.
+  macos-app:
+    runs-on: macos-latest
+    env:
+      STAR_UPDATE_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin, aarch64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-macos
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install frontend dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Build universal app and DMG
+        working-directory: app
+        run: npx tauri build --target universal-apple-darwin
+
+      - name: Check architectures, minimum system and signature
+        run: ./scripts/check-macos.sh "target/universal-apple-darwin/release/bundle/macos/STAR Weapon Manager.app"
+
+      - name: User interface (simulated backend)
+        if: ${{ !cancelled() }}
+        working-directory: app
+        env:
+          STAR_SHOTS: ${{ runner.temp }}
+        run: node tests/mac-ui.mjs
+
+      - name: Start the app
+        if: ${{ !cancelled() }}
+        run: |
+          open -n "target/universal-apple-darwin/release/bundle/macos/STAR Weapon Manager.app"
+          sleep 15
+          screencapture -x "$RUNNER_TEMP/app.png" || true
+          pgrep -f "STAR Weapon Manager.app" || { echo "::error::app is not running"; ls ~/Library/Logs/DiagnosticReports; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-app
+          path: |
+            target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            ${{ runner.temp }}/*.png
+          retention-days: 7
+
+  # Same compiler settings as the release build, so a tagged release only has to
+  # recompile what changed since the last push to main.
+  warm-release-cache:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    env:
+      STAR_UPDATE_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+
+      - name: Install frontend dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Release build (no installer)
+        working-directory: app
+        run: npx tauri build --no-bundle

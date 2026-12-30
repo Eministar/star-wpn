@@ -1,0 +1,76 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "STAR Weapon Manager",
+  "version": "0.1.0",
+  "identifier": "dev.star.weaponmanager",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "macOSPrivateApi": true,
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "STAR Weapon Manager",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 600,
+        "transparent": true,
+        "decorations": true,
+        "dragDropEnabled": true,
+        "windowEffects": {
+          "effects": [
+            "mica"
+          ]
+        }
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "publisher": "STAR",
+    "copyright": "© 2026 STAR",
+    "category": "Utility",
+    "shortDescription": "Waffen-Skins und RPFs für GTA V / FiveM",
+    "longDescription": "Import, Analyse, Korrektur und Bau von GTA-V-/FiveM-Waffenskins und RPF-Archiven – lokal, ohne Cloud.",
+    "windows": {
+      "allowDowngrades": true,
+      "nsis": {
+        "installerHooks": "installer/hooks.nsh",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp",
+        "installMode": "currentUser",
+        "languages": [
+          "German",
+          "English"
+        ],
+        "displayLanguageSelector": false,
+        "startMenuFolder": "STAR Weapon Manager"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFBMTE2NDIxMDdBQUVCNkEKUldScTY2b0hJV1FSR28vMm9kV1lKYXRXS09SWFRzMEhyTWRmNS8rcFBoR1F1MzVWM3RKWnF4OGIK",
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+/target
+/app/src-tauri/legacy/bin
+/app/src-tauri/legacy/obj
+/app/node_modules
+/app/dist
+/app/src-tauri/gen
+*.log
+*.tsbuildinfo
+
+# Never commit signing material (updater key, Windows code-signing certificates)
+*.key
+*.pem
+*.pfx
+*.p12
+*password*.txt
+graphify-out/

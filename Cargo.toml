@@ -1,0 +1,42 @@
+[workspace]
+resolver = "2"
+members = ["crates/gta-formats", "crates/texture-tools", "crates/weapon-core", "crates/mcp-server", "app/src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "UNLICENSED"
+rust-version = "1.89"
+
+[workspace.dependencies]
+gta-formats = { path = "crates/gta-formats" }
+weapon-core = { path = "crates/weapon-core" }
+texture-tools = { path = "crates/texture-tools" }
+mcp-server = { path = "crates/mcp-server" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+flate2 = "1"
+rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+rayon = "1"
+blake3 = "1"
+walkdir = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+tempfile = "3"
+dirs = "6"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2
+
+# image resampling and block compression are unusably slow unoptimised
+[profile.dev.package.texture-tools]
+opt-level = 2

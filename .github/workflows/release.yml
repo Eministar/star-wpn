@@ -1,0 +1,197 @@
+# Builds signed Windows and macOS releases when a version tag (v0.2.1, v0.3.0-rc.1, …) is pushed.
+# Produces the NSIS installer, a universal DMG (Intel + Apple Silicon, macOS
+# 10.13+), the signed updater packages and latest.json on a
+# GitHub Release. The app checks
+#   https://github.com/<owner>/<repo>/releases/latest/download/latest.json
+# so only the latest non-prerelease release is offered as an update.
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   TAURI_SIGNING_PRIVATE_KEY           content of star-weapon-updater.key
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  password of that key
+# See docs/UPDATES.md.
+#
+# Speed: build and tests run in parallel. The release is created as a draft and
+# only published (and thereby offered as an update) when all jobs succeeded. The
+# jobs restore the Rust caches that ci.yml saves on main.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)build, e.g. v0.2.1"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+          save-if: false
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+  build:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      # compiled into the app as its update source (see app/src-tauri/src/updater.rs)
+      STAR_UPDATE_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Check version matches tag
+        shell: pwsh
+        run: ./scripts/check-version.ps1 -Tag $env:TAG
+
+      - name: Check signing key is configured
+        shell: pwsh
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:KEY)) {
+            Write-Error "Secret TAURI_SIGNING_PRIVATE_KEY fehlt – siehe docs/UPDATES.md"; exit 1
+          }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+          save-if: false
+
+      - name: Install frontend dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Release notes
+        id: notes
+        shell: pwsh
+        run: |
+          $body = ./scripts/release-notes.ps1 -Tag $env:TAG
+          $delim = "EOF_$([guid]::NewGuid().ToString('N'))"
+          "body<<$delim`n$body`n$delim" >> $env:GITHUB_OUTPUT
+
+      # the frontend build (npm run build) includes the TypeScript check
+      - name: Build (draft release)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: app
+          tagName: ${{ env.TAG }}
+          releaseName: STAR Weapon Manager ${{ env.TAG }}
+          releaseBody: ${{ steps.notes.outputs.body }}
+          # drafts are invisible to the updater until the publish job runs
+          releaseDraft: true
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+          args: '--config {"bundle":{"createUpdaterArtifacts":true}}'
+
+      - name: Checksums
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $files = Get-ChildItem target/release/bundle/nsis -File -Filter *.exe
+          cargo build --locked --release -p weapon-core --bin star-deploy
+          if ($LASTEXITCODE) { exit 1 }
+          Compress-Archive -Path fivem/star_inspector -DestinationPath star_inspector.zip
+          $files = @($files) + @(Get-Item target/release/star-deploy.exe,star_inspector.zip)
+          $lines = $files | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name.Replace(' ', '.'))" }
+          $lines | Set-Content -Encoding utf8 SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+          gh release upload $env:TAG SHA256SUMS.txt target/release/star-deploy.exe star_inspector.zip --clobber
+
+  # Runs after the Windows build because it adds its entries to the latest.json
+  # and SHA256SUMS.txt which that job created.
+  build-macos:
+    needs: build
+    runs-on: macos-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      STAR_UPDATE_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin, aarch64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-macos
+          save-if: false
+
+      - name: Install frontend dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Build
+        working-directory: app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --target universal-apple-darwin --config '{"bundle":{"createUpdaterArtifacts":true}}'
+
+      - name: Check architectures, minimum system and signature
+        run: ./scripts/check-macos.sh "target/universal-apple-darwin/release/bundle/macos/STAR Weapon Manager.app"
+
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./scripts/upload-macos.sh "$TAG" "$GITHUB_REPOSITORY"
+
+  publish:
+    needs: [test, build, build-macos]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Publish release
+        run: |
+          # tags with a suffix (v0.3.0-rc.1) become pre-releases and are not offered as updates
+          if [[ "$TAG" == *-* ]]; then pre=true; else pre=false; fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=$pre --latest=$([[ $pre == true ]] && echo false || echo true)
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease

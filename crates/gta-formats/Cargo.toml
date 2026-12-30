@@ -1,0 +1,13 @@
+[package]
+name = "gta-formats"
+description = "Readers for GTA V / RAGE resource formats used by weapons (RSC7, YTD, naming, fxmanifest)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+flate2.workspace = true
+# Small read-only XML parser without DTD or entity expansion, already in the lock file.
+roxmltree = "0.20"

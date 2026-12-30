@@ -1,0 +1,34 @@
+[package]
+name = "weapon-core"
+description = "Core engine: projects, SQLite index, import, validation, jobs. Shared by UI and MCP."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rage-rpf = "0.5.1"
+sha1 = "0.10"
+flate2.workspace = true
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
+tempfile.workspace = true
+gta-formats.workspace = true
+texture-tools.workspace = true
+rage-formats = { version = "0.5.2", default-features = false }
+rage-render = "0.5.0"
+base64 = "0.22"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+rusqlite.workspace = true
+rayon.workspace = true
+blake3.workspace = true
+walkdir.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+dirs.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
+
+[dev-dependencies]
+rage-formats = { version = "0.5.2", default-features = false, features = ["test-support"] }
