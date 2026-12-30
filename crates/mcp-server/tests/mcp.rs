@@ -391,7 +391,7 @@ fn archives_and_merger() {
 
     // files from outside the released folders never end up in an archive
     assert!(fx
-        .fails("preview_rpf_change", json!({ "archive": archive, "action": { "op": "add", "folder": "", "files": ["C:\\Windows\\win.ini"] } }))
+        .fails("preview_rpf_change", json!({ "archive": archive, "action": { "op": "add", "folder": "", "files": [std::env::current_exe().unwrap()] } }))
         .contains("außerhalb"));
     // removing needs the higher level
     let p = fx.ok("preview_rpf_change", json!({ "archive": archive, "action": { "op": "delete", "paths": ["x64"] } }));
