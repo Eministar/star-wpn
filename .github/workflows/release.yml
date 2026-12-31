@@ -11,8 +11,9 @@
 # See docs/UPDATES.md.
 #
 # Speed: build and tests run in parallel. The release is created as a draft and
-# only published (and thereby offered as an update) when all jobs succeeded. The
-# jobs restore the Rust caches that ci.yml saves on main.
+# only published (and thereby offered as an update) when the Windows jobs
+# succeeded. The macOS packages follow once their own tests and build are done.
+# The jobs restore the Rust caches that ci.yml saves on main.
 
 name: Release
 
@@ -34,11 +35,8 @@ concurrency:
 
 jobs:
   test:
-    strategy:
-      matrix:
-        os: [windows-latest, macos-latest, macos-15-intel]
-    runs-on: ${{ matrix.os }}
-    steps:
+    runs-on: windows-latest
+    steps: &test-steps
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
@@ -52,6 +50,13 @@ jobs:
 
       - name: Tests
         run: cargo test --workspace --locked
+
+  test-macos:
+    strategy:
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps: *test-steps
 
   build:
     runs-on: windows-latest
@@ -128,17 +133,30 @@ jobs:
           $files = Get-ChildItem target/release/bundle/nsis -File -Filter *.exe
           cargo build --locked --release -p weapon-core --bin star-deploy
           if ($LASTEXITCODE) { exit 1 }
-          Compress-Archive -Path fivem/star_inspector -DestinationPath star_inspector.zip
-          $files = @($files) + @(Get-Item target/release/star-deploy.exe,star_inspector.zip)
+          $files = @($files) + @(Get-Item target/release/star-deploy.exe)
           $lines = $files | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name.Replace(' ', '.'))" }
           $lines | Set-Content -Encoding utf8 SHA256SUMS.txt
           Get-Content SHA256SUMS.txt
-          gh release upload $env:TAG SHA256SUMS.txt target/release/star-deploy.exe star_inspector.zip --clobber
+          gh release upload $env:TAG SHA256SUMS.txt target/release/star-deploy.exe --clobber
 
-  # Runs after the Windows build because it adds its entries to the latest.json
-  # and SHA256SUMS.txt which that job created.
+  publish:
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Publish release
+        run: |
+          # tags with a suffix (v0.3.0-rc.1) become pre-releases and are not offered as updates
+          if [[ "$TAG" == *-* ]]; then pre=true; else pre=false; fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=$pre --latest=$([[ $pre == true ]] && echo false || echo true)
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease
+
+  # Adds the macOS packages to the published release, so Windows never waits for
+  # a Mac runner. If this fails, re-run only the failed jobs.
   build-macos:
-    needs: build
+    needs: [publish, test-macos]
     runs-on: macos-latest
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
@@ -181,17 +199,3 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./scripts/upload-macos.sh "$TAG" "$GITHUB_REPOSITORY"
-
-  publish:
-    needs: [test, build, build-macos]
-    runs-on: ubuntu-latest
-    env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    steps:
-      - name: Publish release
-        run: |
-          # tags with a suffix (v0.3.0-rc.1) become pre-releases and are not offered as updates
-          if [[ "$TAG" == *-* ]]; then pre=true; else pre=false; fi
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=$pre --latest=$([[ $pre == true ]] && echo false || echo true)
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease

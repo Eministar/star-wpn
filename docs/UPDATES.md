@@ -11,8 +11,8 @@ Status: **technisch implementiert.** Getestet sind:
 ```
 git tag v0.2.1 → GitHub Actions (release.yml)
     → parallel: Tests | Build + NSIS-Installer + Signatur (minisign) als Release-Entwurf
-    → danach: Universal-App für macOS, ergänzt latest.json und SHA256SUMS.txt
-    → alles grün → Entwurf wird veröffentlicht (*-setup.exe, *_universal.dmg, *_universal.app.tar.gz, .sig, latest.json, SHA256SUMS.txt)
+    → Windows grün → Entwurf wird veröffentlicht (*-setup.exe, .sig, latest.json, SHA256SUMS.txt)
+    → danach, sobald die Mac-Tests grün sind: Universal-App für macOS (*_universal.dmg, *_universal.app.tar.gz, .sig), ergänzt latest.json und SHA256SUMS.txt
 git push auf main → GitHub Actions (ci.yml)
     → Typprüfung + Tests, hält die Build-Caches für das nächste Release warm
 App (Start oder "Nach Updates suchen")
@@ -109,9 +109,9 @@ git push --follow-tags
 Der Workflow `Release` läuft automatisch und bricht ab, wenn:
 - der Tag nicht zur Version passt,
 - die Signatur-Secrets fehlen,
-- ein Test oder die Typprüfung fehlschlägt.
+- ein Windows-Test oder die Typprüfung fehlschlägt.
 
-Bis dahin bleibt das Release ein Entwurf, den die App nicht sieht. So wird nie ein unvollständiger oder ungetesteter Build verteilt.
+Bis dahin bleibt das Release ein Entwurf, den die App nicht sieht. So wird nie ein ungetesteter Build verteilt. Die Mac-Pakete kommen später dazu. Bis dahin finden Macs in dieser Version kein Paket. Schlägt der Mac-Teil fehl, bleibt Windows veröffentlicht; dann in GitHub nur die fehlgeschlagenen Jobs neu starten.
 
 **Dauer:** Tests und Build laufen gleichzeitig und nutzen die Caches, die `ci.yml` beim letzten Push auf `main` gespeichert hat. GitHub erlaubt einem Tag nur den Zugriff auf Caches von `main`, nicht auf die eines anderen Tags. Es reicht, dass `main` irgendwann vorher einmal durch CI gelaufen ist; geänderte Abhängigkeiten werden nachkompiliert. Ohne jeden Cache wird alles neu gebaut (≈ 15 min).
 
