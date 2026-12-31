@@ -55,7 +55,7 @@ Eingerichtet: **https://github.com/Eministar/star-clthn** (öffentlich, Remote `
 - **Zugangstokens im Programm sind ausdrücklich nicht vorgesehen.** Jeder Nutzer könnte sie auslesen.
 
 ### 3.2 Updater-Signaturschlüssel (Pflicht)
-Eingerichtet: Beide Secrets sind im Repository hinterlegt (gesetzt am 09.12.2026). Das Schlüsselpaar liegt **außerhalb des Repositorys**:
+Eingerichtet: Beide Secrets sind im Repository hinterlegt (gesetzt am 31.12.2026, eigener Schlüssel für STAR Weapon Manager). Das Schlüsselpaar liegt **außerhalb des Repositorys**:
 
 | Datei | Inhalt | Wohin |
 |---|---|---|
