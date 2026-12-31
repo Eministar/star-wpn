@@ -151,6 +151,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(w.roots().len(), 2);
+        // macOS may still report the folders created just before watching started
+        std::thread::sleep(Duration::from_millis(1500));
+        seen.lock().unwrap().clear();
         for i in 0..5 {
             std::fs::write(a.join("stream").join(format!("t{i}.ytd")), b"x").unwrap();
         }
